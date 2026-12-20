@@ -54,7 +54,10 @@ Sonra:
 3. Repo → Settings → Secrets and variables → Actions: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`.
 4. (İstəyə görə) Settings → Environments: `production` mühitinə "Required reviewers" qoyulsa, tag vurulanda
    production-a çıxış sizin təsdiqinizi gözləyəcək.
-5. İmic paketini public etmək (Packages → Package settings → Change visibility) və ya serverə `GHCR_TOKEN` vermək.
+5. İmic **private qala bilər**: workflow hər deploy-da öz müvəqqəti `GITHUB_TOKEN`-ini SSH ilə serverə ötürür,
+   server onunla imici çəkir və dərhal çıxış edir; heç yerdə daimi token saxlanmır. (İstəsəniz paketi public
+   etmək və ya serverə `GHCR_USER`/`GHCR_TOKEN` yazmaq da olar; əl ilə `deploy.sh test …` işlətmək üçün bunlardan
+   biri lazımdır, çünki müvəqqəti token yalnız Actions-dan gəlir.)
 
 ## Gündəlik axın
 

@@ -52,10 +52,14 @@ EOF
 }
 
 ghcr_login() {
-  if [[ -n "${GHCR_TOKEN:-}" && -n "${GHCR_USER:-}" ]]; then
-    printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null 2>&1 || log "warning: ghcr login failed (public image?)"
+  # one-shot credentials passed over SSH by GitHub Actions (GITHUB_TOKEN) win over the permanent ones in .env
+  local user="${GHCR_ONESHOT_USER:-${GHCR_USER:-}}" token="${GHCR_ONESHOT_TOKEN:-${GHCR_TOKEN:-}}"
+  if [[ -n "$token" && -n "$user" ]]; then
+    printf '%s' "$token" | docker login ghcr.io -u "$user" --password-stdin >/dev/null 2>&1 || log "warning: ghcr login failed"
   fi
 }
+ghcr_logout() { [[ -n "${GHCR_ONESHOT_TOKEN:-}" ]] && docker logout ghcr.io >/dev/null 2>&1 || true; }
+trap ghcr_logout EXIT
 
 wait_healthy() { # wait_healthy <service> : poll the app from inside the network until $HEALTH_PATH answers 200
   local svc="$1" deadline=$(( $(date +%s) + HEALTH_TIMEOUT ))
