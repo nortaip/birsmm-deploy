@@ -1,0 +1,34 @@
+# Internal router. Cloudflare Tunnel terminates TLS and forwards both hostnames here as plain HTTP.
+#   {$DOMAIN}       -> whichever colour is active (state/router/upstream.caddy, rewritten by deploy.sh)
+#   {$TEST_DOMAIN}  -> app-test
+# deploy.sh switches colours with `caddy reload` -> no dropped connections.
+{
+	auto_https off
+	admin localhost:2019
+}
+
+:80 {
+	encode gzip zstd
+
+	# which colour is live right now (also used by deploy.sh to verify a switch)
+	handle /__active {
+		import /etc/caddy/dynamic/active.caddy
+	}
+
+	@test host {$TEST_DOMAIN}
+	handle @test {
+		header X-Robots-Tag "noindex, nofollow"
+		reverse_proxy app-test:{$APP_PORT} {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		import /etc/caddy/dynamic/upstream.caddy
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

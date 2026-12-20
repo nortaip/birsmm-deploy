@@ -1,0 +1,26 @@
+# Reference Dockerfile for the APP repository (Node.js). Copy to the app repo as `Dockerfile` and adjust.
+# Contract with the deploy kit:
+#   - listens on $PORT (default 3000)
+#   - answers GET /health with HTTP 200 (used for blue/green health checks)
+#   - stateless: anything written to disk goes to /app/uploads (a shared volume) or external storage
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+# RUN npm run build        # uncomment for TypeScript / bundlers
+
+FROM node:22-alpine
+ENV NODE_ENV=production PORT=3000
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app ./
+ARG GIT_SHA=dev
+ENV GIT_SHA=$GIT_SHA
+RUN mkdir -p /app/uploads && chown -R node:node /app
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD wget -qO- http://127.0.0.1:${PORT}/health >/dev/null || exit 1
+CMD ["node", "server.js"]

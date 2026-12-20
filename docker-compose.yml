@@ -1,0 +1,152 @@
+# birsmm.az — blue/green production + test environment behind one router and one Cloudflare tunnel.
+#
+#   birsmm.az       -> router -> app-green  OR  app-blue   (whichever is ACTIVE, switched by deploy.sh)
+#   test.birsmm.az  -> router -> app-test
+#
+# All three app containers run the SAME image (built by the app repo's GitHub Actions) with different tags.
+# Tags and the active colour live in .env / state/ and are changed only by deploy.sh.
+
+x-app: &app
+  image: ${IMAGE}:${GREEN_TAG:-latest}
+  restart: unless-stopped
+  init: true
+  environment:
+    NODE_ENV: production
+    PORT: ${APP_PORT:-3000}
+    TZ: ${TZ:-Asia/Baku}
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${APP_PORT:-3000}${HEALTH_PATH:-/health} >/dev/null 2>&1 || curl -fsS http://127.0.0.1:${APP_PORT:-3000}${HEALTH_PATH:-/health} >/dev/null"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 20s
+
+services:
+  # ---------------------------------------------------------------- production (blue/green)
+  app-green:
+    <<: *app
+    image: ${IMAGE}:${GREEN_TAG:-latest}
+    container_name: birsmm-green
+    env_file: [env/production.env]
+    environment:
+      NODE_ENV: production
+      PORT: ${APP_PORT:-3000}
+      TZ: ${TZ:-Asia/Baku}
+      DEPLOY_COLOR: green
+    volumes:
+      - app_uploads:/app/uploads
+
+  app-blue:
+    <<: *app
+    image: ${IMAGE}:${BLUE_TAG:-latest}
+    container_name: birsmm-blue
+    env_file: [env/production.env]
+    environment:
+      NODE_ENV: production
+      PORT: ${APP_PORT:-3000}
+      TZ: ${TZ:-Asia/Baku}
+      DEPLOY_COLOR: blue
+    volumes:
+      - app_uploads:/app/uploads
+
+  # ---------------------------------------------------------------- test / staging
+  app-test:
+    <<: *app
+    image: ${IMAGE}:${TEST_TAG:-test}
+    container_name: birsmm-test
+    env_file: [env/test.env]
+    environment:
+      NODE_ENV: production
+      APP_ENV: test
+      PORT: ${APP_PORT:-3000}
+      TZ: ${TZ:-Asia/Baku}
+      DEPLOY_COLOR: test
+    volumes:
+      - test_uploads:/app/uploads
+
+  # ---------------------------------------------------------------- router (host based + active colour)
+  router:
+    image: caddy:2-alpine
+    container_name: birsmm-router
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-birsmm.az}
+      TEST_DOMAIN: ${TEST_DOMAIN:-test.birsmm.az}
+      APP_PORT: ${APP_PORT:-3000}
+    volumes:
+      - ./router/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./state/router:/etc/caddy/dynamic          # upstream.caddy + active.caddy written by deploy.sh
+      - router_data:/data
+      - router_config:/config
+    depends_on:
+      - app-green
+      - app-blue
+      - app-test
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # ---------------------------------------------------------------- Cloudflare tunnel (no public ports at all)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: birsmm-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - router
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+  # ---------------------------------------------------------------- optional databases (COMPOSE_PROFILES=db)
+  db:
+    image: postgres:16-alpine
+    container_name: birsmm-db
+    restart: unless-stopped
+    profiles: [db]
+    environment:
+      POSTGRES_DB: ${DB_NAME:-birsmm}
+      POSTGRES_USER: ${DB_USER:-birsmm}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-birsmm} -d ${DB_NAME:-birsmm}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  db-test:
+    image: postgres:16-alpine
+    container_name: birsmm-db-test
+    restart: unless-stopped
+    profiles: [db]
+    environment:
+      POSTGRES_DB: ${DB_NAME:-birsmm}
+      POSTGRES_USER: ${DB_USER:-birsmm}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db_test_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: birsmm-redis
+    restart: unless-stopped
+    profiles: [redis]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+volumes:
+  app_uploads:
+  test_uploads:
+  router_data:
+  router_config:
+  db_data:
+  db_test_data:
+  redis_data:
