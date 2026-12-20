@@ -81,10 +81,7 @@ services:
       - ./state/router:/etc/caddy/dynamic          # upstream.caddy + active.caddy written by deploy.sh
       - router_data:/data
       - router_config:/config
-    depends_on:
-      - app-green
-      - app-blue
-      - app-test
+    # no depends_on: the router must come up even while the app image does not exist yet (502 until then)
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

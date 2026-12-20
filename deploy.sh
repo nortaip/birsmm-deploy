@@ -84,8 +84,19 @@ ensure_router_state() {
 cmd_up() {
   ensure_router_state; ghcr_login
   for f in env/production.env env/test.env; do [[ -f "$f" ]] || { cp "$f.example" "$f"; log "created $f from example — fill it in"; }; done
-  compose pull --ignore-pull-failures || true
-  compose up -d --remove-orphans
+  # infrastructure first: router + tunnel (+ db/redis when their profile is on)
+  local infra=(router cloudflared)
+  [[ "${COMPOSE_PROFILES:-}" == *db* ]] && infra+=(db db-test)
+  [[ "${COMPOSE_PROFILES:-}" == *redis* ]] && infra+=(redis)
+  compose up -d --remove-orphans "${infra[@]}"
+  # app containers only when their image can be pulled (the first app build may not exist yet)
+  for svc in app-green app-blue app-test; do
+    if compose pull -q "$svc" >/dev/null 2>&1; then
+      compose up -d --no-deps "$svc" && log "$svc started"
+    else
+      log "$svc skipped: image not available yet (will start on first test/promote)"
+    fi
+  done
   cmd_status
 }
 
