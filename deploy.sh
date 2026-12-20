@@ -24,6 +24,8 @@ APP_PORT="${APP_PORT:-3000}"; HEALTH_PATH="${HEALTH_PATH:-/health}"; HEALTH_TIME
 DOMAIN="${DOMAIN:-birsmm.az}"
 
 compose() { docker compose --project-name birsmm -f "$HERE/docker-compose.yml" "$@"; }
+# the db profile needs a real password; without the profile the variable is irrelevant
+if [[ "${COMPOSE_PROFILES:-}" == *db* && -z "${DB_PASSWORD:-}" ]]; then echo "ERROR: COMPOSE_PROFILES=db tələb edir ki, .env-də DB_PASSWORD dolu olsun" >&2; exit 1; fi
 log() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" | tee -a "$STATE/history.log" >&2; }
 die() { log "FAILED: $*"; exit 1; }
 

@@ -112,7 +112,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-birsmm}
       POSTGRES_USER: ${DB_USER:-birsmm}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -129,7 +129,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-birsmm}
       POSTGRES_USER: ${DB_USER:-birsmm}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
     volumes:
       - db_test_data:/var/lib/postgresql/data
 
